@@ -1034,7 +1034,7 @@ cpOnSocket('messageDeleted', payload => {
     wrap.querySelector('.msg-reactions')?.remove();
     wrap.querySelector('.msg-reply')?.remove();
     wrap.querySelector('.msg-edited')?.remove();
-    wrap.querySelectorAll('.message-audio, .message-video, .message-file').forEach(node => node.remove());
+    uiRemoveMessageAttachments(wrap);
   }
 
   document.querySelectorAll(`.msg-reply[data-reply-id="${CSS.escape(id)}"]`).forEach(quote => {

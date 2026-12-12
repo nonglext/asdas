@@ -456,7 +456,7 @@ function renderGroupsList() {
     if (element) fragment.appendChild(element);
   }
 
-  list.replaceChildren(fragment);
+  reconcileConversationList(list, [...fragment.children], 'data-gid');
 
   if (focusId && focusedItem && !focusedItem.isConnected) {
     const item = [...list.children].find(el => el.dataset.gid === focusId);
@@ -531,10 +531,11 @@ function buildGroupEl(id) {
     const head = uiNode('div', 'group-voice-channel-head');
 
     head.append(
-      uiNode('span', 'group-voice-channel-icon', '🔊'),
+      uiNode('span', 'group-voice-channel-icon', ''),
       uiNode('span', 'group-voice-channel-name', 'Голосовой канал'),
       uiNode('span', 'group-voice-channel-count', participants.length),
     );
+    head.querySelector('.group-voice-channel-icon').innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m11 5-5 4H3v6h3l5 4V5Z"/><path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg>';
 
     const voiceMembers = uiNode('div', 'group-voice-channel-members');
 
@@ -1353,6 +1354,17 @@ function closeDeleteConfirm() {
   setDisplay('delete-confirm', 'none');
 }
 
+function uiRemoveMessageAttachments(wrap) {
+  wrap.querySelectorAll('.message-image, .message-audio, .message-video, .message-file').forEach(attachment => {
+    if (attachment.matches('audio, video')) {
+      attachment.pause();
+      attachment.removeAttribute('src');
+      attachment.load();
+    }
+    attachment.remove();
+  });
+}
+
 function uiApplyDeletedMessage(id) {
   for (const containerId of ['messages', 'group-messages']) {
     const container = $(containerId);
@@ -1362,8 +1374,10 @@ function uiApplyDeletedMessage(id) {
 
     if (element) {
       element.classList.add('deleted');
+      if (element._msg) element._msg = { ...element._msg, deleted: true, reactions: {} };
       element.querySelector('.msg-del-btn')?.remove();
-      element.querySelectorAll('.message-image').forEach(image => image.remove());
+      element.querySelectorAll(':scope > .msg-actions, .msg-reactions').forEach(node => node.remove());
+      uiRemoveMessageAttachments(element);
 
       const text = element.querySelector('.g-msg-text');
 
@@ -1484,7 +1498,7 @@ async function showUserProfile(value) {
     );
 
     setText('profile-modal-nick', user.nickname || userId);
-    $('profile-admin-badge').hidden = userId !== 'people';
+    $('profile-admin-badge').hidden = !profileTools.isAdmin(userId);
     setText('profile-modal-id', `@${userId}`);
     renderProfileDecoration(user);
 
@@ -1502,7 +1516,7 @@ async function showUserProfile(value) {
     setText('profile-modal-bio', bio);
     setDisplay('profile-modal-status-row', status ? '' : 'none');
     setDisplay('profile-modal-bio-row', bio ? '' : 'none');
-    setDisplay('profile-modal-body', status || bio ? '' : 'none');
+    setDisplay('profile-modal-body', status || bio || user.createdAt ? '' : 'none');
 
     const isFriend = !!state.friends[userId] ||
       uiIds(state.me.friends).includes(userId);
@@ -3255,10 +3269,9 @@ async function sendComposer(group) {
       ...(attempt.replyTo ? { replyTo: attempt.replyTo } : {}),
     });
 
-    window.chatPlusSent?.(key, attempt.replyTo);
-
     if (!ownsAttempt()) return;
 
+    window.chatPlusSent?.(key, attempt.replyTo);
     retryMessages.delete(key);
 
     // Не удаляем другой файл, если вложение изменилось внешним UI-кодом.
@@ -3266,13 +3279,8 @@ async function sendComposer(group) {
       composerAttachments.delete(key);
     }
 
-    if (composerDrafts.get(key) === raw) composerDrafts.delete(key);
-
-    const currentTarget = group ? state.activeGroup : state.activeFriend;
-
-    if (currentTarget === target && input.value === raw) {
-      input.value = '';
-    }
+    // The submitted draft was cleared before awaiting delivery. Anything now
+    // in the composer belongs to a newer draft, even if its text is identical.
   } catch (error) {
     if (ownsAttempt()) {
       if (error?.reason === 'rate_limited') {

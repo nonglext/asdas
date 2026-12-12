@@ -1,7 +1,7 @@
 'use strict';
 
 const THEME_STORAGE_KEY = 'chatapp_theme';
-const APP_THEMES = new Set(['gray', 'white']);
+const APP_THEMES = new Set(['gray', 'white', 'black']);
 
 let voiceCheck = null;
 
@@ -122,11 +122,12 @@ function syncVoiceThresholdControl() {
 function currentAppTheme() {
   return APP_THEMES.has(document.documentElement.dataset.theme)
     ? document.documentElement.dataset.theme
-    : 'white';
+    : 'gray';
 }
 
 function saveAppTheme(theme) {
-  try { localStorage.setItem(THEME_STORAGE_KEY, theme); } catch (_) {}
+  try { localStorage.setItem(THEME_STORAGE_KEY, theme); return true; }
+  catch (_) { return false; }
 }
 
 function syncThemeControls() {
@@ -136,23 +137,25 @@ function syncThemeControls() {
   });
 }
 
-function applyAppTheme(theme, announce = false) {
-  const next = APP_THEMES.has(theme) ? theme : 'white';
+function applyAppTheme(theme, announce = false, persist = true) {
+  const next = APP_THEMES.has(theme) ? theme : 'gray';
   document.documentElement.dataset.theme = next;
   document.querySelector('meta[name="theme-color"]')?.setAttribute(
-    'content', next === 'gray' ? '#2f3136' : '#f4f2f8',
+    'content', next === 'black' ? '#000000' : next === 'gray' ? '#2f3136' : '#f4f2f8',
   );
-  saveAppTheme(next);
+  document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', next === 'white' ? 'light' : 'dark');
+  const saved = !persist || saveAppTheme(next);
   syncThemeControls();
 
   if (announce) {
     const status = document.getElementById('settings-status');
     if (status) {
-      status.textContent = next === 'gray'
-        ? 'Серая тема включена'
-        : 'Белая тема включена';
+      status.textContent = !saved
+        ? 'Тема применена. Браузер не разрешил сохранить её после закрытия вкладки.'
+        : next === 'black' ? 'Чёрная тема включена' : next === 'gray' ? 'Серая тема включена' : 'Белая тема включена';
     }
   }
+  return saved;
 }
 
 function openSettings() {
@@ -175,6 +178,12 @@ function openSettings() {
   syncVoiceThresholdControl();
   const processing = document.getElementById('voice-processing');
   if (processing) processing.checked = window.voiceProcessingEnabled?.() ?? false;
+  const noise = document.getElementById('voice-noise-suppression');
+  noise.checked = noiseSuppressionEnabled();
+  noise.disabled = !navigator.mediaDevices?.getSupportedConstraints?.().noiseSuppression;
+  if (noise.disabled) {
+    document.getElementById('voice-noise-description').textContent = 'Этот браузер не поддерживает шумоподавление микрофона.';
+  }
   syncSoundsControl();
   const search = document.getElementById('settings-search-input');
   if (search) {
@@ -219,7 +228,14 @@ document.querySelectorAll('input[name="app-theme"]').forEach(input => {
   });
 });
 
-applyAppTheme(currentAppTheme());
+applyAppTheme(currentAppTheme(), false, false);
+
+window.addEventListener('storage', event => {
+  if (event.key !== THEME_STORAGE_KEY && event.key !== null) return;
+  try { if (event.storageArea && event.storageArea !== window.localStorage) return; }
+  catch (_) { return; }
+  applyAppTheme(event.newValue, false, false);
+});
 
 on('sounds-enabled', 'change', event => {
   const enabled = typeof sfx !== 'undefined'
@@ -246,6 +262,43 @@ on('voice-processing', 'change', event => {
   if (status) status.textContent = 'Режим звука применяется со следующего звонка';
 });
 
+on('voice-noise-suppression', 'change', async event => {
+  const input = event.target;
+  const enabled = input.checked;
+  const previous = noiseSuppressionEnabled();
+  const status = document.getElementById('voice-settings-status');
+  const tracks = [...new Set([
+    ...(callState.localStream?.getAudioTracks() || []),
+    ...(voiceCheck?.stream?.getAudioTracks() || []),
+  ])].filter(track => track.readyState === 'live');
+  input.disabled = true;
+  status.textContent = 'Применяем шумоподавление…';
+  const results = await Promise.allSettled(tracks.map(async track => {
+    const constraints = { ...getCallAudioConstraints(), ...track.getConstraints?.(), noiseSuppression: enabled };
+    if (enabled) constraints.channelCount = { ideal: 1 };
+    await track.applyConstraints(constraints);
+    const actual = track.getSettings?.().noiseSuppression;
+    if (typeof actual === 'boolean' && actual !== enabled) {
+      throw new Error('Noise suppression was not applied');
+    }
+  }));
+  if (results.some(result => result.status === 'rejected')) {
+    await Promise.allSettled(tracks.filter(track => track.readyState === 'live').map(async track =>
+      track.applyConstraints({ ...getCallAudioConstraints(), ...track.getConstraints?.(), noiseSuppression: previous }),
+    ));
+    input.checked = previous;
+    status.textContent = 'Не удалось изменить обработку микрофона. Попробуйте снова.';
+  } else {
+    try {
+      localStorage.setItem(VOICE_NOISE_SUPPRESSION_KEY, String(enabled));
+      status.textContent = enabled ? 'Шумоподавление включено' : 'Шумоподавление выключено';
+    } catch (_) {
+      status.textContent = 'Режим применён к микрофону, но браузер не разрешил сохранить настройку.';
+    }
+  }
+  input.disabled = false;
+});
+
 
 document.querySelectorAll('[data-settings-section]').forEach(button => {
   button.addEventListener('click', () => {
@@ -261,7 +314,7 @@ document.querySelectorAll('[data-settings-section]').forEach(button => {
     document.querySelectorAll('[data-settings-panel]').forEach(panel => panel.classList.toggle('active', panel.dataset.settingsPanel === section));
     const title = document.getElementById('settings-title');
     const crumb = document.getElementById('settings-current-section');
-    const labels = { account: 'Информация об аккаунте', security: 'Пароль и безопасность', privacy: 'Конфиденциальность', notifications: 'Уведомления', voice: 'Голос', appearance: 'Темы' };
+    const labels = { account: 'Информация об аккаунте', security: 'Пароль и безопасность', privacy: 'Конфиденциальность', notifications: 'Уведомления', voice: 'Голос', appearance: 'Оформление' };
     if (title) title.textContent = labels[section] || 'Настройки';
     if (crumb) crumb.textContent = section === 'appearance' ? 'Оформление' : section === 'voice' ? 'Голос' : section === 'account' || section === 'security' ? 'Аккаунт' : labels[section] || 'Настройки';
   });
@@ -356,7 +409,7 @@ function updateProfilePreview() {
 }
 
 function initProfileCustomization(user) {
-  renderProfileBadges(document.getElementById('profile-preview-badges'), user);
+  profileTools.decorate(document.getElementById('profile-preview-badges'), user);
   document.getElementById('profile-preview-joined').textContent = 'В ChatApp с ' + formatProfileJoinedDate(user.createdAt);
   document.getElementById('edit-pronouns').value = user.pronouns || '';
   document.getElementById('edit-profile-color').value = profileColor(user.profileColor, '#5865f2');

@@ -17,6 +17,57 @@ let cplStatsGeneration = 0;
 let cplStatsInFlight = false;
 const cplPrevStats = new Map();
 const cplQuality = new Map();
+let cplAudioContext = null;
+const cplAudioRoutes = new Map();
+
+function callsPlusUnlockAudio() {
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return;
+  cplAudioContext ||= new AudioContextClass();
+  if (cplAudioContext.state === 'suspended') {
+    cplAudioContext.resume().then(syncCallPlaybackButton).catch(syncCallPlaybackButton);
+  }
+}
+
+function callsPlusReleaseAudio(audio) {
+  const route = cplAudioRoutes.get(audio);
+  if (!route) return;
+  route.source.disconnect();
+  route.gain.disconnect();
+  cplAudioRoutes.delete(audio);
+}
+
+function callsPlusApplyAudio(audio, peerId) {
+  const volume = callsPlusVolume(peerId);
+  if (!cplAudioContext) callsPlusUnlockAudio();
+  if (!cplAudioContext) {
+    audio.volume = Math.min(1, volume);
+    audio.muted = !!callState.deafened;
+    return;
+  }
+  let route = cplAudioRoutes.get(audio);
+  if (route && route.stream !== audio.srcObject) {
+    callsPlusReleaseAudio(audio);
+    route = null;
+  }
+  if (!route && audio.srcObject?.getAudioTracks().length) {
+    const source = cplAudioContext.createMediaStreamSource(audio.srcObject);
+    const gain = cplAudioContext.createGain();
+    source.connect(gain).connect(cplAudioContext.destination);
+    route = { source, gain, stream: audio.srcObject, peerId };
+    cplAudioRoutes.set(audio, route);
+  }
+  if (route) {
+    audio.muted = true;
+    route.gain.gain.setTargetAtTime(callState.deafened ? 0 : volume, cplAudioContext.currentTime, .015);
+  }
+  syncCallPlaybackButton();
+}
+
+window.callsPlusUnlockAudio = callsPlusUnlockAudio;
+window.callsPlusApplyAudio = callsPlusApplyAudio;
+window.callsPlusReleaseAudio = callsPlusReleaseAudio;
+window.callsPlusAudioBlocked = () => cplAudioRoutes.size > 0 && cplAudioContext?.state !== 'running';
 
 function cplReadVolumes() {
   try {
@@ -30,14 +81,15 @@ function cplReadVolumes() {
 function callsPlusVolume(peerId) {
   if (!peerId) return 1;
 
-  const value = Number(cplReadVolumes()[peerId]);
-  return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
+  const stored = cplReadVolumes()[peerId];
+  const value = typeof stored === 'number' ? stored : NaN;
+  return Number.isFinite(value) ? Math.min(3.5, Math.max(0, value)) : 1;
 }
 
 function cplSaveVolume(peerId, value) {
   const volumes = cplReadVolumes();
 
-  if (value >= 0.999) delete volumes[peerId];
+  if (value === 1) delete volumes[peerId];
   else volumes[peerId] = Math.round(value * 100) / 100;
 
   try { localStorage.setItem(CPL_VOLUME_KEY, JSON.stringify(volumes)); } catch (_) {}
@@ -51,7 +103,9 @@ function cplApplyDeafen() {
   const deafened = !!callState.deafened;
 
   document.querySelectorAll('#call-video-grid audio.call-tile-audio').forEach(audio => {
-    audio.muted = deafened;
+    const route = cplAudioRoutes.get(audio);
+    if (route) callsPlusApplyAudio(audio, route.peerId);
+    else audio.muted = deafened;
   });
 
   const button = document.getElementById('btn-call-deafen');
@@ -98,6 +152,8 @@ function cplToggleDeafen() {
 }
 
 function callsPlusReset() {
+  document.getElementById('call-volume-panel')?.remove();
+  for (const audio of cplAudioRoutes.keys()) callsPlusReleaseAudio(audio);
   cplStatsGeneration++;
   cplMicBeforeDeafen = null;
   cplPrevStats.clear();
@@ -172,49 +228,69 @@ function cplRenderTileVolume(tile, entry) {
   }
 
   if (!control) {
-    control = document.createElement('label');
+    control = document.createElement('button');
+    control.type = 'button';
     control.className = 'call-tile-volume';
 
     const icon = document.createElement('span');
     icon.className = 'call-tile-volume-icon';
     icon.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>';
 
-    const range = document.createElement('input');
-    range.type = 'range';
-    range.min = '0';
-    range.max = '100';
-    range.step = '5';
-
-    range.addEventListener('input', () => {
-      const peerId = control.dataset.peerId;
-      const value = Number(range.value) / 100;
-      const audio = tile.querySelector('audio.call-tile-audio');
-
-      if (audio) audio.volume = value;
-      cplSaveVolume(peerId, value);
-      control.classList.toggle('is-muted', value === 0);
-      range.style.setProperty('--fill', `${range.value}%`);
-    });
+    const valueLabel = document.createElement('span');
+    valueLabel.className = 'call-volume-value';
+    control.addEventListener('click', () => cplOpenVolumePanel(tile, control));
 
     ['pointerdown', 'click', 'dblclick'].forEach(type => {
       control.addEventListener(type, event => event.stopPropagation());
     });
 
-    control.append(icon, range);
+    control.append(icon, valueLabel);
     tile.appendChild(control);
   }
 
-  const range = control.querySelector('input');
   const value = Math.round(callsPlusVolume(entry.peerId) * 100);
 
   control.dataset.peerId = entry.peerId;
-  range.setAttribute('aria-label', `Громкость: ${entry.nick}`);
+  control.dataset.nick = entry.nick;
+  control.setAttribute('aria-label', `Громкость ${entry.nick}: ${value}%`);
+  control.querySelector('.call-volume-value').textContent = `${value}%`;
+  control.classList.toggle('is-muted', value === 0);
+}
 
-  if (document.activeElement !== range) {
-    range.value = String(value);
-    range.style.setProperty('--fill', `${value}%`);
-    control.classList.toggle('is-muted', value === 0);
-  }
+function cplOpenVolumePanel(tile, control) {
+  document.getElementById('call-volume-panel')?.remove();
+  const panel = document.createElement('div');
+  panel.id = 'call-volume-panel';
+  panel.className = 'call-volume-panel';
+  panel.setAttribute('popover', 'auto');
+  const label = document.createElement('label');
+  label.htmlFor = 'call-peer-volume';
+  label.textContent = 'Громкость · ' + control.dataset.nick;
+  const output = document.createElement('output');
+  const range = document.createElement('input');
+  range.id = 'call-peer-volume';
+  range.type = 'range';
+  range.min = '0';
+  range.max = '350';
+  range.step = '5';
+  range.value = String(Math.round(callsPlusVolume(control.dataset.peerId) * 100));
+  output.textContent = range.value + '%';
+  range.addEventListener('input', () => {
+    const value = Number(range.value) / 100;
+    cplSaveVolume(control.dataset.peerId, value);
+    const audio = tile.querySelector('audio.call-tile-audio');
+    if (audio) callsPlusApplyAudio(audio, control.dataset.peerId);
+    output.textContent = range.value + '%';
+    control.querySelector('.call-volume-value').textContent = range.value + '%';
+    control.setAttribute('aria-label', label.textContent + ': ' + range.value + '%');
+  });
+  panel.append(label, output, range);
+  document.body.append(panel);
+  const box = control.getBoundingClientRect();
+  panel.style.left = Math.max(8, Math.min(innerWidth - 268, box.left)) + 'px';
+  panel.style.top = Math.max(8, Math.min(innerHeight - 120, box.bottom + 8)) + 'px';
+  panel.showPopover();
+  range.focus();
 }
 
 function callsPlusDecorateTile(tile, entry) {

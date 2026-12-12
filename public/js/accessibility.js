@@ -26,6 +26,9 @@
       if (el.style.zIndex !== z) el.style.zIndex = z;
     });
     if (active === previous) return;
+    for (const popup of document.querySelectorAll('#quick-profile:popover-open, #tone-panel:popover-open')) {
+      popup.hidePopover();
+    }
     const restore = previous ? returnFocus.get(previous) : null;
     for (const modal of returnFocus.keys()) if (!visible(modal)) returnFocus.delete(modal);
     if (active) {

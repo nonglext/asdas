@@ -3,7 +3,12 @@
 (function applySavedTheme() {
   let theme = 'gray';
   try { theme = localStorage.getItem('chatapp_theme') || 'gray'; } catch (_) {}
-  document.documentElement.dataset.theme = theme === 'white' ? 'white' : 'gray';
+  theme = ['gray', 'white', 'black'].includes(theme) ? theme : 'gray';
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', theme === 'white' ? 'light' : 'dark');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute(
+    'content', theme === 'black' ? '#000000' : theme === 'gray' ? '#2f3136' : '#f4f2f8',
+  );
   document.documentElement.classList.add('theme-ready');
 })();
 

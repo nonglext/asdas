@@ -74,18 +74,26 @@ const RAW_AUDIO_CONSTRAINTS = Object.freeze({
 });
 
 const VOICE_PROCESSING_KEY = 'chatapp_voice_processing';
+const VOICE_NOISE_SUPPRESSION_KEY = 'chatapp_noise_suppression';
+function noiseSuppressionEnabled() {
+  try { return localStorage.getItem(VOICE_NOISE_SUPPRESSION_KEY) === 'true'; }
+  catch (_) { return false; }
+}
 function voiceProcessingEnabled() {
   try { return localStorage.getItem(VOICE_PROCESSING_KEY) === 'true'; }
   catch (_) { return false; }
 }
 function getCallAudioConstraints() {
-  return voiceProcessingEnabled() ? {
+  const constraints = voiceProcessingEnabled() ? {
     echoCancellation: true,
     noiseSuppression: false,
     autoGainControl: true,
     channelCount: { ideal: 1 },
     sampleRate: { ideal: 48000 },
   } : { ...RAW_AUDIO_CONSTRAINTS };
+  constraints.noiseSuppression = noiseSuppressionEnabled();
+  if (constraints.noiseSuppression) constraints.channelCount = { ideal: 1 };
+  return constraints;
 }
 window.voiceProcessingEnabled = voiceProcessingEnabled;
 window.getCallAudioConstraints = getCallAudioConstraints;
@@ -1286,6 +1294,23 @@ function updateTitleBadge() {
   const total = sum(state.unread) + sum(state.groupUnread);
 
   document.title = total ? `(${total}) ${BASE_TITLE}` : BASE_TITLE;
+  const badge = $('groups-rail-badge');
+  const groupsButton = document.querySelector('[data-rail="groups"]');
+  const messages = sum(state.groupUnread);
+  const calls = Object.entries(state.groupVoiceCalls || {}).filter(([groupId, room]) =>
+    state.groups[groupId] && room?.callId && room.participants?.length
+    && !room.participants.includes(state.me?.id)
+  ).length;
+  const count = messages + calls;
+  if (badge) {
+    badge.hidden = count === 0;
+    badge.textContent = count > 99 ? '99+' : String(count);
+  }
+  if (groupsButton) {
+    const label = count ? `Группы · сообщений: ${messages}, активных звонков: ${calls}` : 'Группы';
+    groupsButton.setAttribute('aria-label', label);
+    groupsButton.title = label;
+  }
 }
 
 /* ============================================================================
@@ -1833,8 +1858,34 @@ function avatarSrc(value) {
   }
 }
 
+function reconcileConversationList(list, rows, keyAttribute) {
+  const existing = new Map([...list.children].map(row => [row.getAttribute(keyAttribute), row]));
+  let index = 0;
+  for (const row of rows) {
+    const previous = existing.get(row.getAttribute(keyAttribute));
+    const next = previous?.isEqualNode(row) ? previous : row;
+    if (previous && next === row) {
+      const oldAvatar = previous.querySelector(':scope > .f-av');
+      const newAvatar = row.querySelector(':scope > .f-av');
+      const oldKey = oldAvatar?.dataset.avatarKey || oldAvatar?.dataset.groupAvatarKey;
+      const newKey = newAvatar?.dataset.avatarKey || newAvatar?.dataset.groupAvatarKey;
+      if (oldAvatar && newAvatar && oldKey && oldKey === newKey) {
+        oldAvatar.querySelectorAll(':scope > .f-dot').forEach(dot => dot.remove());
+        for (const dot of newAvatar.querySelectorAll(':scope > .f-dot')) oldAvatar.append(dot);
+        newAvatar.replaceWith(oldAvatar);
+      }
+    }
+    if (list.children[index] !== next) list.insertBefore(next, list.children[index] || null);
+    index++;
+  }
+  while (list.children.length > index) list.lastElementChild.remove();
+}
+
 function renderAv(element, nickname, avatarUrl) {
   if (!element) return;
+  const renderKey = JSON.stringify([nickname || '', avatarSrc(avatarUrl)]);
+  if (element.dataset.avatarKey === renderKey && element.childNodes.length) return;
+  element.dataset.avatarKey = renderKey;
 
   element.replaceChildren();
 
@@ -1875,6 +1926,7 @@ function renderAv(element, nickname, avatarUrl) {
 
 function renderAvWithDot(element, nickname, avatarUrl, online) {
   if (!element) return;
+  element.querySelectorAll(':scope > .f-dot').forEach(dot => dot.remove());
 
   renderAv(element, nickname, avatarUrl);
 
@@ -1893,6 +1945,11 @@ function renderAvWithDot(element, nickname, avatarUrl, online) {
 
 function renderGroupAv(element, group) {
   if (!element) return;
+  const renderKey = JSON.stringify((Array.isArray(group?.members) ? group.members : []).slice(0, 4).map(member =>
+    [member?.id, member?.nickname, member?.avatar],
+  ));
+  if (element.dataset.groupAvatarKey === renderKey && element.childNodes.length) return;
+  element.dataset.groupAvatarKey = renderKey;
 
   element.replaceChildren();
   element.classList.add('group-av');

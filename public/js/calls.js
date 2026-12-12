@@ -470,6 +470,7 @@ function watchLocalMicrophone(track, session) {
 }
 
 function beginMediaOperation(kind, incomingCallId = null) {
+  window.callsPlusUnlockAudio?.();
   if (pendingMediaOperation) return null;
 
   const operation = {
@@ -566,6 +567,7 @@ function beginCallSession({
 
   for (const track of stream.getTracks()) {
     if (track.kind === 'audio') {
+      track.enabled = true;
       watchLocalMicrophone(track, session);
       continue;
     }
@@ -836,6 +838,7 @@ function releaseMediaElements(root) {
   if (!root) return;
 
   for (const element of root.querySelectorAll('video, audio')) {
+    window.callsPlusReleaseAudio?.(element);
     try {
       element.pause();
       element.srcObject = null;
@@ -1091,6 +1094,7 @@ function mediaStatePayload() {
   return {
     type: 'state',
     micOn: !!callState.micOn,
+    deafened: !!callState.deafened,
     camOn: !!callState.camOn && hasLocalVideo(),
     screenOn: isLiveTrack(screenShareTrack),
   };
@@ -1141,7 +1145,7 @@ async function primeOutgoingAudio() {
       item.track?.kind === 'audio',
     );
 
-    if (sender && sender.track !== track) {
+    if (sender) {
       await sender.replaceTrack(track);
     } else if (!sender) {
       peer.pc.addTrack(track, callState.localStream);
@@ -1162,13 +1166,16 @@ function applyRemoteMediaState(peerId, data) {
   if (typeof data.micOn !== 'boolean') return;
   if (typeof data.camOn !== 'boolean') return;
   if (data.screenOn !== undefined && typeof data.screenOn !== 'boolean') return;
+  if (data.deafened !== undefined && typeof data.deafened !== 'boolean') return;
 
   const screenOn = data.screenOn === true;
+  const deafened = data.deafened === true;
 
   if (
     peer.micOn === data.micOn &&
     peer.camOn === data.camOn &&
-    peer.screenOn === screenOn
+    peer.screenOn === screenOn &&
+    peer.deafened === deafened
   ) {
     return;
   }
@@ -1176,6 +1183,7 @@ function applyRemoteMediaState(peerId, data) {
   peer.micOn = data.micOn;
   peer.camOn = data.camOn;
   peer.screenOn = screenOn;
+  peer.deafened = deafened;
 
   scheduleCallGrid();
 }
@@ -1678,6 +1686,7 @@ function openCallOverlay(statusText = '') {
   }
 
   overlay.classList.remove('detached', 'idle');
+  syncCallPlaybackButton();
   overlay.style.display = 'flex';
 
   setText(
@@ -1700,7 +1709,7 @@ function openCallOverlay(statusText = '') {
 
 /* ── Сетка участников ──────────────────────────────────────────────────── */
 
-function createMicOffIcon() {
+function createMicOffIcon(deafened = false) {
   const namespace = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(namespace, 'svg');
 
@@ -1716,6 +1725,7 @@ function createMicOffIcon() {
 
   path.setAttribute(
     'd',
+    deafened ? 'M3 14v-3a9 9 0 0 1 14.5-7M21 11v6a3 3 0 0 1-3 3h-1v-7h3M3 13h4v7H6a3 3 0 0 1-3-3v-4M2 2l20 20' :
     'M9 5a3 3 0 0 1 6 0v4M9 9v3a3 3 0 0 0 5.1 2.1' +
     'M5 10v2a7 7 0 0 0 12 4.9M19 10v2a7 7 0 0 1-.5 2.6' +
     'M12 19v3M8 22h8M2 2l20 20',
@@ -1733,16 +1743,31 @@ function tryPlayCallMedia(element) {
       result.then(
         () => {
           delete element.dataset.playPending;
+          syncCallPlaybackButton();
         },
         () => {
           if (element.srcObject) element.dataset.playPending = '1';
+          syncCallPlaybackButton();
         },
       );
     }
   } catch (_) {
     element.dataset.playPending = '1';
+    syncCallPlaybackButton();
   }
 }
+
+function syncCallPlaybackButton() {
+  const button = $('btn-call-enable-audio');
+  if (!button) return;
+    button.hidden = !callState.active || (!window.callsPlusAudioBlocked?.() && !document.querySelector(
+    '#call-video-grid audio[data-play-pending="1"]',
+  ));
+}
+
+on('btn-call-enable-audio', 'click', () => {
+  unlockCallAudio();
+});
 
 function createScreenFullscreenButton(tile) {
   const button = document.createElement('button');
@@ -1799,6 +1824,7 @@ function updateCallTile(tile, entry) {
     micOn,
     camOn,
     screenOn,
+    deafened = false,
   } = entry;
 
   const hasVideo = !!stream &&
@@ -1884,18 +1910,18 @@ function updateCallTile(tile, entry) {
 
     audio.setAttribute('aria-label', `Аудио ${nick}`);
     // 2.0: «заглушить всех» и громкость отдельного собеседника.
-    audio.muted = !!callState.deafened;
-    audio.volume = typeof window.callsPlusVolume === 'function'
-      ? window.callsPlusVolume(entry.peerId)
-      : 1;
-
     if (audio.srcObject !== stream) {
       audio.srcObject = stream;
+      audio.onloadedmetadata = () => tryPlayCallMedia(audio);
+      audio.oncanplay = () => tryPlayCallMedia(audio);
+      window.callsPlusApplyAudio?.(audio, entry.peerId);
       tryPlayCallMedia(audio);
     } else if (audio.paused) {
       tryPlayCallMedia(audio);
     }
+    window.callsPlusApplyAudio?.(audio, entry.peerId);
   } else if (audio) {
+    window.callsPlusReleaseAudio?.(audio);
     try {
       audio.pause();
       audio.srcObject = null;
@@ -1931,15 +1957,20 @@ function updateCallTile(tile, entry) {
 
   let badge = tile.querySelector('.call-tile-mic-off');
 
-  if (!micOn && !badge) {
-    badge = document.createElement('div');
-    badge.className = 'call-tile-mic-off';
-    badge.title = 'Микрофон выключен';
-    badge.setAttribute('aria-label', badge.title);
-    badge.appendChild(createMicOffIcon());
-
-    tile.insertBefore(badge, label);
-  } else if (micOn && badge) {
+  if (!micOn || deafened) {
+    if (!badge) {
+      badge = document.createElement('div');
+      badge.className = 'call-tile-mic-off';
+      tile.insertBefore(badge, label);
+    }
+    const status = deafened ? 'deafened' : 'muted';
+    if (badge.dataset.state !== status) {
+      badge.dataset.state = status;
+      badge.title = deafened ? 'Наушники и микрофон выключены' : 'Микрофон выключен';
+      badge.setAttribute('aria-label', badge.title);
+      badge.replaceChildren(createMicOffIcon(deafened));
+    }
+  } else if (badge) {
     badge.remove();
   }
 
@@ -1959,6 +1990,7 @@ function renderCallGrid() {
     monitorStream: callState.localStream,
     isLocal: true,
     micOn: !!callState.micOn,
+    deafened: !!callState.deafened,
     camOn: !!callState.camOn,
     screenOn: isLiveTrack(screenShareTrack),
   }];
@@ -1973,6 +2005,7 @@ function renderCallGrid() {
       monitorStream: peer.stream,
       isLocal: false,
       micOn: peer.micOn,
+      deafened: peer.deafened === true,
       camOn: peer.camOn,
       screenOn: peer.screenOn,
     });
@@ -2244,6 +2277,7 @@ function pumpPeerNegotiation(peerId, peer) {
   if (peer.offerQueued || !peer.needsNegotiation) return;
   if (!socket.connected || !isId(callState.callId)) return;
   if (peer.pc.signalingState !== 'stable') return;
+  if (!peer.pc.remoteDescription && isPolite(peerId) && !peer.needsIceRestart) return;
 
   peer.offerQueued = true;
 
@@ -2361,6 +2395,7 @@ function createPeerConnection(peerId) {
     disconnectTimer: null,
 
     micOn: true,
+    deafened: false,
     camOn: true,
     screenOn: false,
     lastConnectionState: null,
@@ -3066,13 +3101,6 @@ onCallSocket('callIncoming', info => {
     return;
   }
 
-  if (
-    isGroup &&
-    state.groupVoiceCalls[info.groupId]?.callId === info.callId
-  ) {
-    return;
-  }
-
   showIncomingCall({
     callId: info.callId,
     from: info.from,
@@ -3641,6 +3669,7 @@ document.addEventListener('keydown', event => {
  */
 function unlockCallAudio() {
   if (!callState.active) return;
+  window.callsPlusUnlockAudio?.();
 
   if (audioCtx?.state === 'suspended') {
     audioCtx.resume().catch(() => {});

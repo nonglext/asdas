@@ -909,7 +909,7 @@ on('me-card', 'click', event => {
   if (!(event.target instanceof Element)) return;
   if (event.target.closest('#btn-logout, #btn-settings')) return;
 
-  if (state.me) auRun(() => openEditProfileModal());
+  if (state.me) auRun(() => profileTools.open(event));
 });
 
 on('me-card', 'keydown', event => {
@@ -918,7 +918,7 @@ on('me-card', 'keydown', event => {
 
   event.preventDefault();
 
-  if (state.me) auRun(() => openEditProfileModal());
+  if (state.me) auRun(() => profileTools.open(event));
 });
 
 /* ============================================================================
@@ -1589,7 +1589,7 @@ function renderFriendsList() {
       if (item) fragment.appendChild(item);
     }
 
-    list.replaceChildren(fragment);
+    reconcileConversationList(list, [...fragment.children], 'data-fid');
 
     if (focusedId) {
       [...list.children]
@@ -2162,9 +2162,7 @@ function auDeleteRenderedMessage(value) {
       wrap.classList.add('deleted');
       wrap.querySelector('.msg-del-btn')?.remove();
 
-      wrap.querySelectorAll('.message-image').forEach(image => {
-        image.remove();
-      });
+      uiRemoveMessageAttachments(wrap);
 
       const text = wrap.querySelector('.g-msg-text');
 

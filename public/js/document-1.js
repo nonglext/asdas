@@ -12,9 +12,23 @@
     if (!sidebar) return;
     var open = mq.matches && chatOpen();
     sidebar.classList.toggle('hidden', open);
-    // На мобилке при открытии чата панель участников по умолчанию скрыта
-    if (mq.matches && open && panel && !panel.dataset.userOpened) panel.classList.add('hidden');
-    if (!mq.matches && panel) delete panel.dataset.userOpened;
+    if (!panel) return;
+    if (mq.matches) {
+      if (!panel.dataset.mobile) {
+        panel.dataset.desktopHidden = String(panel.classList.contains('hidden'));
+        panel.dataset.mobile = '1';
+        panel.classList.toggle('hidden', true);
+      }
+      if (!open || !document.getElementById('group-chat-window')?.getClientRects().length) {
+        panel.classList.toggle('hidden', true);
+      }
+      panel.inert = panel.classList.contains('hidden');
+    } else if (panel.dataset.mobile) {
+      panel.classList.toggle('hidden', panel.dataset.desktopHidden === 'true');
+      panel.inert = false;
+      delete panel.dataset.mobile;
+      delete panel.dataset.desktopHidden;
+    }
   }
 
   if ('MutationObserver' in window) {
@@ -25,23 +39,16 @@
   window.addEventListener('resize', sync);
   sync();
 
-  // Пользователь явно открыл/закрыл панель участников
-  var toggle = document.getElementById('btn-toggle-members');
-  if (toggle && panel) toggle.addEventListener('click', function () {
-    setTimeout(function () {
-      if (panel.classList.contains('hidden')) delete panel.dataset.userOpened;
-      else panel.dataset.userOpened = '1';
-    }, 0);
-  });
+  if (panel && mo) mo.observe(panel, {attributes:true, attributeFilter:['class']});
   if (backdrop && panel) backdrop.addEventListener('click', function () {
-    panel.classList.add('hidden');
-    delete panel.dataset.userOpened;
+    panel.classList.toggle('hidden', true);
+
   });
 
   // Esc закрывает панель участников на мобилке (модалки закрываются своим кодом)
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && mq.matches && panel && !panel.classList.contains('hidden')) {
-      panel.classList.add('hidden'); delete panel.dataset.userOpened;
+    if (e.key === 'Escape' && !document.querySelector('.modal-overlay[aria-modal=true], :popover-open') && mq.matches && panel && !panel.classList.contains('hidden')) {
+      panel.classList.toggle('hidden', true);
     }
   });
 })();
