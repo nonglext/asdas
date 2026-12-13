@@ -2196,32 +2196,32 @@ body:has(.call-overlay:not(.detached):not(.call-compact)[style*="display: flex"]
   .history-count:not(:empty) {display:block;font-size:11px}
 }
 @media (min-width:901px) {
-  :root {--header-h:56px;--rail-w:80px;--sidebar-w:clamp(260px,21vw,304px)}
-  .sidebar .empty-icon svg {width:50px;height:50px}
-  .sidebar .empty-title {font-size:17px;line-height:1.35}
-  .sidebar .empty-sub {font-size:15px;line-height:1.5;text-wrap:balance}
-  .sidebar .empty-state {gap:10px;padding:36px 10px}
-  .sidebar .section-label {font-size:15px}
-  .sidebar .section-add {width:32px;height:32px}
+  :root {--header-h:56px;--rail-w:68px;--sidebar-w:clamp(221px,17.85vw,258.4px)}
+  .sidebar .empty-icon svg {width:42.5px;height:42.5px}
+  .sidebar .empty-title {font-size:14.45px;line-height:1.35}
+  .sidebar .empty-sub {font-size:12.75px;line-height:1.5;text-wrap:balance}
+  .sidebar .empty-state {gap:8.5px;padding:30.6px 8.5px}
+  .sidebar .section-label {font-size:12.75px}
+  .sidebar .section-add {width:27.2px;height:27.2px}
   #app-screen {padding-top:30px}
   .app-titlebar {display:flex;align-items:center;justify-content:center;gap:7px;position:absolute;inset:0 0 auto;height:30px;color:var(--text2);font-size:12px;font-weight:600}
   .app-titlebar svg {width:15px;height:15px}
-  .guild-rail {gap:9px;padding:5px 0 72px;overflow-y:auto;scrollbar-width:none}
-  .guild-rail .rail-btn {width:50px;height:50px;min-height:50px;border-radius:14px;flex-shrink:0}
-  .rail-btn svg {width:25px;height:25px}
-  .rail-pill {left:-15px}
-  .sidebar-top {padding:0 9px}
+  .guild-rail {gap:7.65px;padding:4.25px 0 61.2px;overflow-y:auto;scrollbar-width:none}
+  .guild-rail .rail-btn {width:42.5px;height:42.5px;min-height:42.5px;border-radius:11.9px;flex-shrink:0}
+  .rail-btn svg {width:21.25px;height:21.25px}
+  .rail-pill {left:-12.75px}
+  .sidebar-top {padding:0 7.65px}
   .search-box {height:var(--header-h);padding:0}
-  .search-icon {left:12px;width:19px;height:19px}
-  #search-input {height:40px;min-height:40px;font-size:16px;padding-left:41px;border-radius:8px}
-  .sidebar-body {padding:6px 8px}
-  .sidebar .friend-item {min-height:54px;margin:0;padding:5px 9px;gap:10px;border-radius:7px;border:0;box-shadow:none}
-  .friend-item .f-av,.me-card .me-avatar {width:38px;height:38px;min-width:38px;font-size:16px}
-  .friend-item .f-nick,.me-nick {font-size:16px}
-  .friend-item .f-stat,.me-id {font-size:13px}
+  .search-icon {left:10.2px;width:16.15px;height:16.15px}
+  #search-input {height:34px;min-height:34px;font-size:13.6px;padding-left:34.85px;border-radius:6.8px}
+  .sidebar-body {padding:5.1px 6.8px}
+  .sidebar .friend-item {min-height:45.9px;margin:0;padding:4.25px 7.65px;gap:8.5px;border-radius:5.95px;border:0;box-shadow:none}
+  .friend-item .f-av,.me-card .me-avatar {width:32.3px;height:32.3px;min-width:32.3px;font-size:13.6px}
+  .friend-item .f-nick,.me-nick {font-size:13.6px}
+  .friend-item .f-stat,.me-id {font-size:11.05px}
   .section-label {letter-spacing:0;text-transform:none}
-  .sidebar-footer {padding:0;margin:8px 9px 10px;min-height:52px;border-radius:7px}
-  .sidebar-footer .me-card {height:52px;padding:6px 10px}
+  .sidebar-footer {padding:0;margin:6.8px 7.65px 8.5px;min-height:44.2px;border-radius:5.95px}
+  .sidebar-footer .me-card {height:44.2px;padding:5.1px 8.5px}
   .chat-window .chat-head {height:var(--header-h);min-height:var(--header-h);padding:0 10px;gap:10px}
   .chat-head .chat-head-avatar {width:22px;height:22px;min-width:22px;flex:0 0 22px;font-size:11px}
   .chat-head-nick {font-size:14px}
@@ -2269,3 +2269,7 @@ body:has(.call-overlay:not(.detached):not(.call-compact)[style*="display: flex"]
   #call-overlay.voice-mode:not(.detached) .call-tile-volume {top:7px;left:7px;transform:none}
   #call-overlay.voice-mode:not(.detached) .call-tile-quality {left:auto;right:7px;transform:none}
 }
+
+@media (min-width:641px) {
+  .chat-head .icon-btn.back-btn {display:none}
+}
