@@ -868,6 +868,7 @@ function showChatPlaceholder() {
 }
 
 function closeActiveChat() {
+  window.clearConversationTools?.();
   /*
    * При logout state.me уже может быть null.
    * Не восстанавливаем очищенные drafts из старых DOM-полей.
@@ -1568,6 +1569,7 @@ function buildFriendEl(id) {
 }
 
 function renderFriendsList() {
+  window.refreshPeerPanel?.();
   const list = $('friends-list');
   if (!list) return;
 
@@ -1705,6 +1707,10 @@ function fetchNicknames(values) {
 
         state.friends[id] = {
           ...original,
+          bio: typeof user.bio === 'string' ? user.bio : '',
+          createdAt: user.createdAt,
+          profileColor: user.profileColor,
+          profileAccent: user.profileAccent,
           id,
           nickname: typeof user.nickname === 'string' ? user.nickname : id,
           avatar: typeof user.avatar === 'string' ? user.avatar : null,

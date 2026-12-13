@@ -1675,6 +1675,9 @@ function startPeerWait() {
 }
 
 function openCallOverlay(statusText = '') {
+  const timeline = $(state.activeGroup ? 'group-messages' : 'messages');
+  const followLatest = timeline && timeline.clientHeight > 0 &&
+    timeline.scrollHeight - timeline.clientHeight - timeline.scrollTop < 4;
   callState.active = true;
 
   const overlay = $('call-overlay');
@@ -1705,6 +1708,7 @@ function openCallOverlay(statusText = '') {
   updateDmVoiceBar();
   updateGroupVoiceBar(state.activeGroup);
   renderGroupsList();
+  if (followLatest) scrollMsgs(timeline.id);
 }
 
 /* ── Сетка участников ──────────────────────────────────────────────────── */

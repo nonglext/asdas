@@ -467,6 +467,7 @@ app.use(
           ...origins.map(origin => origin.replace(/^http/, 'ws'))
         ],
         mediaSrc: ["'self'", 'blob:'],
+        frameSrc: ["'none'"],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
         frameAncestors: ["'none'"],
@@ -481,7 +482,7 @@ app.use(
 );
 
 app.use((req, res, next) => {
-  res.set('Permissions-Policy', 'camera=(self), microphone=(self), display-capture=(self), payment=()');
+  res.set('Permissions-Policy', 'camera=(self), microphone=(self), display-capture=(self), payment=(), geolocation=(), usb=(), serial=(), midi=(), accelerometer=(), gyroscope=(), magnetometer=()');
   next();
 });
 
@@ -768,8 +769,8 @@ function publicUser(user) {
     createdAt: user.createdAt,
     badges: user.id === '111' ? ['early_supporter'] : [],
     pronouns: user.pronouns || '',
-    profileColor: user.profileColor || '#5865f2',
-    profileAccent: user.profileAccent || '#9b59b6',
+    profileColor: user.profileColor || '#20262f',
+    profileAccent: user.profileAccent || '#20262f',
     id: user.id,
     nickname: user.nickname,
     avatar: user.avatar,

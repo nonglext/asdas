@@ -354,14 +354,14 @@ function profileColor(value, fallback) {
 function readProfileCustomization() {
   return {
     pronouns: document.getElementById('edit-pronouns').value.trim(),
-    profileColor: profileColor(document.getElementById('edit-profile-color').value, '#5865f2'),
-    profileAccent: profileColor(document.getElementById('edit-profile-accent').value, '#9b59b6'),
+    profileColor: profileColor(document.getElementById('edit-profile-color').value, '#20262f'),
+    profileAccent: profileColor(document.getElementById('edit-profile-accent').value, '#20262f'),
   };
 }
 
 function paintProfileBanner(element, user) {
   if (!element) return;
-  element.style.background = `linear-gradient(120deg, ${profileColor(user.profileColor, '#5865f2')}, ${profileColor(user.profileAccent, '#9b59b6')})`;
+  element.style.background = `linear-gradient(120deg, ${profileColor(user.profileColor, '#20262f')}, ${profileColor(user.profileAccent, '#20262f')})`;
 }
 
 function renderProfileDecoration(user) {
@@ -412,8 +412,8 @@ function initProfileCustomization(user) {
   profileTools.decorate(document.getElementById('profile-preview-badges'), user);
   document.getElementById('profile-preview-joined').textContent = 'В ChatApp с ' + formatProfileJoinedDate(user.createdAt);
   document.getElementById('edit-pronouns').value = user.pronouns || '';
-  document.getElementById('edit-profile-color').value = profileColor(user.profileColor, '#5865f2');
-  document.getElementById('edit-profile-accent').value = profileColor(user.profileAccent, '#9b59b6');
+  document.getElementById('edit-profile-color').value = profileColor(user.profileColor, '#20262f');
+  document.getElementById('edit-profile-accent').value = profileColor(user.profileAccent, '#20262f');
   updateProfilePreview();
 }
 

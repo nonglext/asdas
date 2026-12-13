@@ -246,6 +246,10 @@ function uiEnsureSession() {
 }
 
 function resetChatUiState() {
+  clearConversationTools();
+  $('group-shortcuts').replaceChildren();
+  $('peer-panel').hidden = false;
+  $('toggle-peer').setAttribute('aria-expanded', 'true');
   uiSessionRevision = state.sessionRevision;
 
   groupsLoadSequence++;
@@ -420,6 +424,7 @@ function sortedGroupIds() {
 }
 
 function renderGroupsList() {
+  syncGroupShortcuts();
   const list = $('groups-list');
   if (!list) return;
 
@@ -481,13 +486,17 @@ function memberName(group, peerId) {
     id;
 }
 
+function groupMemberOnline(member) {
+  return String(member.id) === String(state.me?.id) ? socket.connected : member.online === true;
+}
+
 function buildGroupEl(id) {
   const group = state.groups[id];
   if (!group) return null;
 
   const unread = uiUnread(state.groupUnread[id]);
   const members = uiMembers(group);
-  const onlineCount = members.filter(member => member.online === true).length;
+  const onlineCount = members.filter(groupMemberOnline).length;
 
   const voice = state.groupVoiceCalls[id];
   const participants = uiIds(voice?.participants);
@@ -755,6 +764,7 @@ async function openChat(value) {
   const previousGroup = state.activeGroup;
   const unreadBefore = uiUnread(state.unread[id]);
 
+  clearConversationTools();
   state.activeFriend = id;
   state.activeGroup = null;
 
@@ -1120,6 +1130,7 @@ async function openGroupChat(value) {
   const previousFriend = state.activeFriend;
   const unreadBefore = uiUnread(state.groupUnread[groupId]);
 
+  clearConversationTools();
   state.activeGroup = groupId;
   state.activeFriend = null;
 
@@ -1257,7 +1268,7 @@ function updateGroupChatHeader(group) {
   setText('group-chat-name', group.name || group.id);
 
   const members = uiMembers(group);
-  const online = members.filter(member => member.online === true).length;
+  const online = members.filter(groupMemberOnline).length;
 
   setText(
     'group-chat-members-count',
@@ -2677,7 +2688,9 @@ function renderGroupMembersPanel(group) {
     return;
   }
 
-  const members = uiMembers(group);
+  const members = uiMembers(group).map(member =>
+    ({ ...member, online: groupMemberOnline(member) })
+  );
   setText('gm-count', members.length);
 
   const byName = (a, b) => {
@@ -3814,3 +3827,99 @@ Object.assign(window, {
   goBackMobile,
   resetChatUiState,
 });
+
+// Общие инструменты личного и группового чата.
+function syncGroupShortcuts() {
+  const rail = $('group-shortcuts');
+  const buttons = new Map([...rail.children].map(button => [button.dataset.group, button]));
+  const ids = sortedGroupIds();
+  ids.forEach((id, index) => {
+    const group = state.groups[id];
+    let button = buttons.get(id);
+    if (!button) {
+      button = uiNode('button', 'rail-btn group-shortcut');
+      button.type = 'button';
+      button.dataset.group = id;
+      button.addEventListener('click', () => {
+        switchSidebarTab('groups');
+        openGroupChat(id);
+      });
+    }
+    buttons.delete(id);
+    button.title = group.name || id;
+    button.setAttribute('aria-label', button.title);
+    button.setAttribute('aria-pressed', String(state.activeGroup === id));
+    renderGroupAv(button, group);
+    if (rail.children[index] !== button) rail.insertBefore(button, rail.children[index] || null);
+  });
+  for (const button of buttons.values()) button.remove();
+}
+
+function refreshPeerPanel() {
+  const id = state.activeFriend;
+  const friend = state.friends[id];
+  if (!id || !friend) return;
+  paintProfileBanner($('peer-banner'), friend);
+  renderAvWithDot($('peer-avatar'), friend.nickname || id, friend.avatar, friend.online);
+  setText('peer-name', friend.nickname || id);
+  setText('peer-id', '@' + id);
+  setText('peer-presence', friend.online ? 'В сети' : 'Не в сети');
+  setText('peer-status', friend.status || '');
+  setText('peer-bio', friend.bio || '');
+  setText('peer-date', friend.createdAt ? 'В ChatApp с ' + formatProfileJoinedDate(friend.createdAt) : '');
+}
+
+on('toggle-peer', 'click', () => {
+  const panel = $('peer-panel');
+  panel.hidden = !panel.hidden;
+  $('toggle-peer').setAttribute('aria-expanded', String(!panel.hidden));
+});
+on('peer-open', 'click', () => {
+  if (state.activeFriend) showUserProfile(state.activeFriend);
+});
+
+function clearConversationTools() {
+  for (const el of $('peer-panel').children) {
+    if (el.id !== 'peer-open') el.replaceChildren();
+  }
+  $('peer-avatar').removeAttribute('data-avatar-key');
+  $('peer-banner').style.background = '';
+  for (const button of $('group-shortcuts').children) button.setAttribute('aria-pressed', 'false');
+  for (const field of document.querySelectorAll('.history-search')) {
+    field.value = '';
+    field.nextElementSibling.value = '';
+  }
+  document.querySelectorAll('.history-hit').forEach(row => row.classList.remove('history-hit'));
+}
+
+for (const field of document.querySelectorAll('.history-search')) {
+  const container = field.closest('.chat-window').querySelector('.messages');
+  const count = field.nextElementSibling;
+  function find(step) {
+    const query = field.value.trim().toLocaleLowerCase('ru');
+    const previous = container.querySelector('.history-hit');
+    previous?.classList.remove('history-hit');
+    count.value = '';
+    if (!query) return;
+    const hits = [...container.querySelectorAll('.g-msg:not(.deleted) .g-msg-text')]
+      .filter(node => node.textContent.toLocaleLowerCase('ru').includes(query));
+    if (!hits.length) { count.value = '0'; return; }
+    const last = hits.indexOf(previous);
+    const index = last < 0 ? hits.length - 1 : (last + step + hits.length) % hits.length;
+    hits[index].classList.add('history-hit');
+    hits[index].scrollIntoView({block:'center',inline:'nearest'});
+    count.value = (index + 1) + '/' + hits.length;
+  }
+  field.addEventListener('input', () => find(0));
+  field.addEventListener('keydown', event => {
+    if (event.isComposing) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      find(event.shiftKey ? 1 : -1);
+    } else if (event.key === 'Escape') {
+      event.stopPropagation();
+      field.value = '';
+      find(0);
+    }
+  });
+}

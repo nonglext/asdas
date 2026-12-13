@@ -12,15 +12,15 @@
 <meta content="default" name="apple-mobile-web-app-status-bar-style"/>
 <link href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%235865f2'/%3E%3Cpath fill='%23fff' d='M18 14.5a1.5 1.5 0 0 1-1.5 1.5H8.3L5 19V7.5A1.5 1.5 0 0 1 6.5 6h10A1.5 1.5 0 0 1 18 7.5z'/%3E%3C/svg%3E" rel="icon"/>
 <style>html:not(.theme-ready) { visibility: hidden; } html.theme-ready { visibility: visible; }</style>
-<script src="/js/runtime-guard.js?v=2.0.36"></script>
-<script src="/js/document-0.js?v=2.0.36"></script>
+<script src="/js/runtime-guard.js?v=2.0.37"></script>
+<script src="/js/document-0.js?v=2.0.37"></script>
 <!-- Каркас: base → layout → chat → calls → утилиты/адаптив. Всё оформление — в theme.css -->
-<link href="/css/base.css?v=2.0.36" rel="stylesheet"/>
-<link href="/css/layout.css?v=2.0.36" rel="stylesheet"/>
-<link href="/css/chat.css?v=2.0.36" rel="stylesheet"/>
-<link href="/css/calls-responsive.css?v=2.0.36" rel="stylesheet"/>
-<link href="/css/style.css?v=2.0.36" rel="stylesheet"/>
-<link href="/css/theme.css?v=2.0.36" rel="stylesheet"/>
+<link href="/css/base.css?v=2.0.37" rel="stylesheet"/>
+<link href="/css/layout.css?v=2.0.37" rel="stylesheet"/>
+<link href="/css/chat.css?v=2.0.37" rel="stylesheet"/>
+<link href="/css/calls-responsive.css?v=2.0.37" rel="stylesheet"/>
+<link href="/css/style.css?v=2.0.37" rel="stylesheet"/>
+<link href="/css/theme.css?v=2.0.37" rel="stylesheet"/>
 </head>
 <body>
 <a class="skip-link" href="#chat-main">Перейти к чату</a>
@@ -109,6 +109,7 @@
 <span aria-hidden="true" class="rail-pill"></span>
 <svg aria-hidden="true" fill="currentColor" height="24" viewbox="0 0 24 24" width="24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"></path></svg>
 </button>
+<div id="group-shortcuts"></div>
 <div class="rail-divider" role="separator"></div>
 <button aria-label="Группы" class="rail-btn" data-action="nav-groups" data-rail="groups" title="Группы" type="button">
 <span aria-hidden="true" class="rail-pill"></span>
@@ -213,12 +214,22 @@
 <button aria-label="Видеозвонок" class="icon-btn" id="btn-call-video" title="Видеозвонок" type="button">
 <svg aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" width="24"><rect x="3" y="6" width="12" height="12" rx="3"/><path d="m15 10 4.6-2.6a.9.9 0 0 1 1.4.8v7.6a.9.9 0 0 1-1.4.8L15 14"/></svg>
 </button>
+<button type="button" class="icon-btn" id="toggle-peer" aria-controls="peer-panel" aria-expanded="true" aria-label="Профиль собеседника" title="Профиль собеседника"><svg aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" width="24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r=".9" fill="currentColor" stroke="none"/></svg></button><input type="search" class="history-search" maxlength="100" placeholder="Поиск в чате" aria-label="Поиск в загруженных сообщениях" title="Enter — следующее совпадение, Shift + Enter — предыдущее"/><output class="history-count"></output>
 </div>
 </div>
 <div class="dm-voice-bar" id="dm-voice-bar" style="display:none" role="region" aria-label="Голосовой канал">
 <div class="dm-voice-info"><strong>Голосовой канал</strong><span id="dm-voice-status" aria-live="polite"></span></div>
 <button type="button" class="btn-primary" id="btn-rejoin-dm-voice">Вернуться в войс</button>
 </div>
+<aside id="peer-panel" aria-label="Профиль собеседника">
+<div id="peer-banner"></div>
+<div id="peer-avatar" class="modal-avatar"></div>
+<strong id="peer-name"></strong><span id="peer-id"></span>
+<span id="peer-presence"></span>
+<div id="peer-status"></div><div id="peer-bio"></div>
+<div id="peer-date"></div>
+<button type="button" id="peer-open">Открыть профиль</button>
+</aside>
 <div aria-label="Сообщения" class="messages" id="messages" role="log"></div>
 <div class="msg-bar-wrap">
 <div class="msg-bar">
@@ -253,7 +264,7 @@
 </button>
 <button aria-controls="group-members-panel" aria-label="Показать или скрыть участников" class="icon-btn" id="btn-toggle-members" title="Показать/скрыть участников" type="button">
 <svg aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" width="24"><circle cx="9" cy="8" r="3"/><path d="M3.5 20v-2a4.5 4.5 0 0 1 4.5-4.5h2a4.5 4.5 0 0 1 4.5 4.5v2M16 5.3a3 3 0 0 1 0 5.4M17 14a4.5 4.5 0 0 1 3.5 4.4V20"/></svg>
-</button>
+</button><input type="search" class="history-search" maxlength="100" placeholder="Поиск в чате" aria-label="Поиск в загруженных сообщениях" title="Enter — следующее совпадение, Shift + Enter — предыдущее"/><output class="history-count"></output>
 </div>
 </div>
 <div aria-live="polite" class="group-voice-bar" id="group-voice-bar" style="display:none">
@@ -373,11 +384,11 @@
 </div>
 <div class="field">
 <label for="edit-pronouns">Местоимения</label><input id="edit-pronouns" maxlength="40" placeholder="Например: он / его" type="text"/></div>
-<div class="profile-presets" aria-label="Готовые цвета профиля"><button type="button" data-profile-colors="#5865f2,#9b59b6">Сумерки</button><button type="button" data-profile-colors="#176b87,#64ccc5">Океан</button><button type="button" data-profile-colors="#833ab4,#fd746c">Закат</button></div><div id="tone-panel" popover="auto" role="dialog" aria-label="Выбор цвета">
+<div class="profile-presets" aria-label="Готовые цвета профиля"><button type="button" data-profile-colors="#20262f,#20262f">Графит</button><button type="button" data-profile-colors="#5865f2,#9b59b6">Сумерки</button><button type="button" data-profile-colors="#176b87,#64ccc5">Океан</button><button type="button" data-profile-colors="#833ab4,#fd746c">Закат</button></div><div id="tone-panel" popover="auto" role="dialog" aria-label="Выбор цвета">
 <button type="button" id="tone-square"></button>
 <input id="tone-hue" type="range" min="0" max="360" step="any" aria-label="Оттенок">
 <div class="tone-line">#<input id="tone-hex" maxlength="7" aria-label="HEX, шесть цифр" autocomplete="off" spellcheck="false"><button type="button" id="tone-drop" title="Пипетка"><svg viewBox="0 0 24 24"><path d="m14 8 5-5 2 2-5 5m-5-4 7 7m-5-5L4 17l-1 4 4-1 9-9"/></svg></button></div>
-<div id="tone-swatches"></div></div><div class="profile-color-fields"><div class="field"><label for="edit-profile-color">Цвет баннера</label><input id="edit-profile-color" type="color" value="#5865f2"/></div><div class="field"><label for="edit-profile-accent">Акцент</label><input id="edit-profile-accent" type="color" value="#9b59b6"/></div></div>
+<div id="tone-swatches"></div></div><div class="profile-color-fields"><div class="field"><label for="edit-profile-color">Цвет баннера</label><input id="edit-profile-color" type="color" value="#20262f"/></div><div class="field"><label for="edit-profile-accent">Акцент</label><input id="edit-profile-accent" type="color" value="#20262f"/></div></div>
 <div class="field"><label for="edit-status">Статус</label>
 <input id="edit-status" maxlength="150" placeholder="Привет! Я использую ChatApp" type="text"/>
 </div>
@@ -586,17 +597,17 @@
      Не требует правок chat-ui.js: следит за открытием чата и прячет сайдбар на ≤640px,
      закрывает панель участников по тапу на щиток.
      ═════════════════════════════════════════════════════════════════════════ -->
-<script src="/js/document-1.js?v=2.0.36"></script>
+<script src="/js/document-1.js?v=2.0.37"></script>
 <script src="/socket.io/socket.io.js"></script>
 
-<script defer="" src="/js/core.js?v=2.0.36"></script>
-<script defer="" src="/js/auth-ui.js?v=2.0.36"></script>
-<script defer="" src="/js/chat-ui.js?v=2.0.36"></script>
-<script defer="" src="/js/calls.js?v=2.0.36"></script>
-<script defer="" src="/js/chat-plus.js?v=2.0.36"></script>
-<script defer="" src="/js/calls-plus.js?v=2.0.36"></script>
-<script defer="" src="/js/document-actions.js?v=2.0.36"></script>
-<script defer="" src="/js/settings.js?v=2.0.36"></script>
-<script defer="" src="/js/accessibility.js?v=2.0.36"></script>
-<script defer src="/js/profile-tools.js?v=2.0.36"></script></body>
+<script defer="" src="/js/core.js?v=2.0.37"></script>
+<script defer="" src="/js/auth-ui.js?v=2.0.37"></script>
+<script defer="" src="/js/chat-ui.js?v=2.0.37"></script>
+<script defer="" src="/js/calls.js?v=2.0.37"></script>
+<script defer="" src="/js/chat-plus.js?v=2.0.37"></script>
+<script defer="" src="/js/calls-plus.js?v=2.0.37"></script>
+<script defer="" src="/js/document-actions.js?v=2.0.37"></script>
+<script defer="" src="/js/settings.js?v=2.0.37"></script>
+<script defer="" src="/js/accessibility.js?v=2.0.37"></script>
+<script defer src="/js/profile-tools.js?v=2.0.37"></script></body>
 </html>

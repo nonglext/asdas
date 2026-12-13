@@ -1197,13 +1197,6 @@ function closeAllModals() {
     window.discardPendingAvatar?.();
   } catch (_) {}
 
-  // Полный сброс контроллеров и состояний модалок
-  try {
-    if (typeof window.resetChatUiState === 'function') {
-      window.resetChatUiState();
-    }
-  } catch (_) {}
-
   MODAL_IDS.forEach(id => setDisplay(id, 'none'));
 
   state.pendingDeleteId = null;
@@ -1544,6 +1537,11 @@ function forceLogoutToLogin(message = '') {
 
     document.documentElement.classList.remove('has-session');
 
+    // Сброс переписки нужен при выходе, а не при закрытии диалога по Escape.
+    window.resetChatUiState?.();
+    for (const id of ['messages', 'group-messages', 'group-members-list', 'group-info-members']) {
+      $(id)?.replaceChildren();
+    }
     closeAllModals();
     setConnBanner(false);
 
@@ -1893,7 +1891,7 @@ function renderAv(element, nickname, avatarUrl) {
   for (const char of String(nickname || 'user').toLocaleLowerCase('ru')) {
     hash = (hash * 31 + char.codePointAt(0)) >>> 0;
   }
-  const colors = ['#5865f2', '#e06c3a', '#008c95', '#a05bc8', '#2f9e69', '#c05b72'];
+  const colors = ['#475477', '#755648', '#3e626c', '#60566a', '#456557', '#76515c'];
   element.style.setProperty('--avatar-color', colors[hash % colors.length]);
 
   const source = avatarSrc(avatarUrl);
