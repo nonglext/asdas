@@ -3331,7 +3331,10 @@ function openQuickSearch() {
   input?.select();
 }
 
-on('btn-find-friend', 'click', openQuickSearch);
+on('btn-find-friend', 'click', () => {
+  switchSidebarTab('dm');
+  openQuickSearch();
+});
 on('btn-empty-create-group', 'click', () => $('btn-create-group')?.click());
 
 whenDomReady(() => {
@@ -3895,7 +3898,7 @@ function clearConversationTools() {
 for (const field of document.querySelectorAll('.history-search')) {
   const container = field.closest('.chat-window').querySelector('.messages');
   const count = field.nextElementSibling;
-  function find(step) {
+  function find(step, navigate = true) {
     const query = field.value.trim().toLocaleLowerCase('ru');
     const previous = container.querySelector('.history-hit');
     previous?.classList.remove('history-hit');
@@ -3907,9 +3910,21 @@ for (const field of document.querySelectorAll('.history-search')) {
     const last = hits.indexOf(previous);
     const index = last < 0 ? hits.length - 1 : (last + step + hits.length) % hits.length;
     hits[index].classList.add('history-hit');
-    hits[index].scrollIntoView({block:'center',inline:'nearest'});
+    if (navigate) hits[index].scrollIntoView({block:'center',inline:'nearest'});
     count.value = (index + 1) + '/' + hits.length;
   }
+  // Обновляем счётчик после загрузки, правок и удаления, не прерывая чтение.
+  const observer = new MutationObserver(records => {
+    if (!field.value.trim()) return;
+    if (records.some(({target, addedNodes, removedNodes}) =>
+      target.parentElement?.closest('.g-msg-text') ||
+      target.matches?.('.g-msg-text') ||
+      [...addedNodes, ...removedNodes].some(node =>
+        node.matches?.('.g-msg, .g-msg-text') || node.querySelector?.('.g-msg-text')
+      )
+    )) find(0, false);
+  });
+  observer.observe(container, {childList:true, subtree:true, characterData:true});
   field.addEventListener('input', () => find(0));
   field.addEventListener('keydown', event => {
     if (event.isComposing) return;

@@ -519,6 +519,8 @@ function switchSidebarTab(value) {
   setDisplay('dm-panel', isGroups ? 'none' : '');
   setDisplay('groups-panel', isGroups ? '' : 'none');
 
+  // Поле фильтра очищено при смене раздела. Список тоже должен сброситься.
+  if (isGroups && state.me) window.renderGroupsList?.();
   storage.setItem(SIDEBAR_TAB_KEY, name);
 }
 

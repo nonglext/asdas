@@ -47,8 +47,10 @@
 
   // Esc закрывает панель участников на мобилке (модалки закрываются своим кодом)
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && !document.querySelector('.modal-overlay[aria-modal=true], :popover-open') && mq.matches && panel && !panel.classList.contains('hidden')) {
-      panel.classList.toggle('hidden', true);
+    if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing && !document.querySelector('.modal-overlay[aria-modal=true], :popover-open') && mq.matches && panel && !panel.classList.contains('hidden')) {
+      e.preventDefault();
+      panel.classList.add('hidden');
+      document.getElementById('btn-toggle-members')?.focus({preventScroll:true});
     }
   });
 })();
